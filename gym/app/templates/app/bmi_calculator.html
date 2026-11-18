@@ -128,6 +128,26 @@
                 </div>
             </div>
 
+
+            <div>
+    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+        Available Equipment
+    </label>
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        {% for checkbox in form.equipment %}
+        <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-slate-200 cursor-pointer">
+            {{ checkbox.tag }}
+            <span>{{ checkbox.choice_label }}</span>
+        </label>
+        {% endfor %}
+    </div>
+    {% if form.equipment.errors %}<p class="text-xs text-rose-400 mt-1">Select at least one option.</p>{% endif %}
+</div>
+
+
+
+
+
             <!-- Update Workout Plan Option (NEW) -->
             <label class="flex items-start gap-3 px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer">
                 <input type="checkbox" id="update-plan-box" name="update_plan" value="1" checked

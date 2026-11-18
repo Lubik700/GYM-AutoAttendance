@@ -340,3 +340,28 @@ class AdminCreateMemberForm(forms.Form):
         if not re.match(r'^(97|98)\d{8}$', contact):
             raise forms.ValidationError("Enter a valid 10-digit number starting with 97 or 98.")
         return contact
+
+
+
+
+
+EQUIPMENT_CHOICES = [(e, e) for e in [
+    'Body Only', 'Dumbbell', 'Barbell', 'Kettlebells', 'Cable', 'Machine',
+    'Bands', 'E-Z Curl Bar', 'Exercise Ball', 'Medicine Ball', 'Foam Roll',
+]]   # replace with the output of step 5 if it differs
+
+
+class BMIForm(forms.ModelForm):
+    equipment = forms.MultipleChoiceField(
+        choices=EQUIPMENT_CHOICES, widget=forms.CheckboxSelectMultiple,
+        initial=['Body Only', 'Dumbbell'], label='Available equipment',
+    )
+    # keep your existing days_per_week field here
+
+    class Meta:
+        model = BMIRecord
+        fields = ['height_cm', 'weight_kg', 'age', 'activity_level', 'goal',
+                  'experience_level', 'days_per_week', 'equipment']
+
+    def clean_equipment(self):
+        return ','.join(self.cleaned_data['equipment'])

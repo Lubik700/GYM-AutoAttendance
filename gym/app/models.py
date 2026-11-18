@@ -122,6 +122,8 @@ class WorkoutDay(models.Model):
     day = models.CharField(max_length=10, choices=DAY_CHOICES)
     is_rest_day = models.BooleanField(default=False)
     focus = models.CharField(max_length=100, blank=True, help_text="e.g. Chest & Triceps")
+    est_minutes = models.PositiveIntegerField(default=0)
+    est_calories = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         unique_together = ('plan', 'day')
@@ -250,6 +252,7 @@ class BMIRecord(models.Model):
     bmi_category = models.CharField(max_length=20, editable=False)
     recorded_at = models.DateTimeField(auto_now_add=True)
     days_per_week = models.PositiveSmallIntegerField(default=4)
+    equipment = models.CharField(max_length=200, default='Body Only,Dumbbell')
 
     class Meta:
         ordering = ['-recorded_at']

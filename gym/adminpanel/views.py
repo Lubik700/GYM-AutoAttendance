@@ -401,3 +401,7 @@ def admin_equipment_delete(request, equipment_id):
     messages.success(request, "Equipment deleted.")
     return redirect('admin_equipments')
 
+
+
+
+

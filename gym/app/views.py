@@ -29,7 +29,6 @@ from django.contrib.auth import logout
 from .models import Equipment
 from .models import Trainer
 from .utils import get_subscription_status
-from .ai_planner import generate_plan_data, save_plan_data
 from django.utils import timezone
 from .membership import is_membership_blocked, mark_for_renewal, latest_subscription
 
@@ -496,15 +495,14 @@ def bmi_calculator_view(request):
             if request.POST.get('update_plan'):
                 plan, _ = WorkoutPlan.objects.get_or_create(user=request.user)
                 source = create_plan_for_member(
-                    plan,
-                    bmi=bmi,
-                    bmi_category=category,
-                    goal=record.goal,
-                    age=record.age,
-                    experience=normalize_experience(record.experience_level),
-                    days_per_week=min(max(int(record.days_per_week or 4), 2), 6),
+                plan, bmi=bmi, bmi_category=category, goal=record.goal, age=record.age,
+                experience=normalize_experience(record.experience_level),
+                days_per_week=min(max(int(record.days_per_week or 4), 2), 6),
+                height_cm=record.height_cm, weight_kg=record.weight_kg,
+                equipment=[e for e in record.equipment.split(',') if e],
+                gender=getattr(getattr(request.user, 'profile', None), 'gender', None),
                 )
-                label = "AI plan" if source == 'ai' else "Updated plan"
+                label = "Personalized plan" if source == 'ml' else "Updated plan"
                 messages.success(request, f"{label} generated from your new BMI ({bmi:.1f}).")
             elif previous and (
                 bmi_category_for(float(previous.bmi)) != category or previous.goal != record.goal
@@ -525,6 +523,7 @@ def bmi_calculator_view(request):
                 'goal': previous.goal,
                 'experience_level': previous.experience_level,
                 'days_per_week': previous.days_per_week,
+                'equipment': previous.equipment.split(','),
             }
         form = BMIForm(initial=initial)
 
@@ -575,29 +574,22 @@ from .ml_utils import predict_workout_type
 @login_required
 @require_POST
 def apply_recommended_plan(request):
-    plan, _ = WorkoutPlan.objects.get_or_create(user=request.user)
-
-    try:
-        bmi = float(request.POST['bmi'])
-        age = int(request.POST['age'])
-        days_per_week = min(max(int(request.POST.get('days_per_week', 4)), 2), 6)
-        if not (8 <= bmi <= 70):
-            raise ValueError
-    except (KeyError, ValueError):
-        messages.error(request, "Could not read your BMI details. Please recalculate.")
+    record = BMIRecord.objects.filter(user=request.user).order_by('-id').first()
+    if record is None:
+        messages.error(request, "Please log a BMI entry first.")
         return redirect('bmi_calculator')
 
-    goal = request.POST.get('goal', 'maintain')
-    if goal not in VALID_GOALS:
-        goal = 'maintain'
-    experience = normalize_experience(request.POST.get('experience'))
-    bmi_category = bmi_category_for(bmi)   # recomputed on the server, not trusted from the form
-
+    plan, _ = WorkoutPlan.objects.get_or_create(user=request.user)
+    bmi = float(record.bmi)
     source = create_plan_for_member(
-        plan, bmi=bmi, bmi_category=bmi_category, goal=goal,
-        age=age, experience=experience, days_per_week=days_per_week,
+        plan, bmi=bmi, bmi_category=bmi_category_for(bmi), goal=record.goal, age=record.age,
+        experience=normalize_experience(record.experience_level),
+        days_per_week=min(max(int(record.days_per_week or 4), 2), 6),
+        height_cm=record.height_cm, weight_kg=record.weight_kg,
+        equipment=[e for e in record.equipment.split(',') if e],
+        gender=getattr(getattr(request.user, 'profile', None), 'gender', None),
     )
-    label = "AI plan" if source == 'ai' else "Recommended plan"
+    label = "Personalized plan" if source == 'ml' else "Recommended plan"
     messages.success(request, f"{label} applied to your routine. Feel free to customize it.")
     return redirect('workout_plan')
 
@@ -907,7 +899,7 @@ from django.views.decorators.http import require_POST
 
 from .models import WorkoutPlan, WorkoutDay, Exercise
 from .recommendation import get_recommendation
-from .ai_planner import generate_plan_data, save_plan_data
+
 
 logger = logging.getLogger(__name__)
 
@@ -936,21 +928,28 @@ def save_rule_based(plan, rec):
                 Exercise.objects.create(day=day_obj, name=name, sets=sets, reps=reps, order=i)
 
 
-def create_plan_for_member(plan, *, bmi, bmi_category, goal, age, experience, days_per_week):
-    """AI plan first, rule-based fallback. Returns 'ai' or 'rule'."""
+
+
+from .ml_recommender import generate_plan_data
+from .plan_storage import save_plan_data
+
+def create_plan_for_member(plan, *, bmi, bmi_category, goal, age, experience, days_per_week,
+                           height_cm, weight_kg, equipment, gender=None):
+    """Trained recommender first, rule-based fallback. Returns 'ml' or 'rule'."""
     try:
         data = generate_plan_data(
-            age=age, gender=None, bmi=bmi, bmi_category=bmi_category,
-            experience=experience, goal=goal, days_per_week=days_per_week,
+            age=age, height_cm=height_cm, weight_kg=weight_kg, bmi=bmi, goal=goal,
+            experience=experience, days_per_week=days_per_week,
+            equipment=equipment, gender=gender,
         )
         save_plan_data(plan, data)
-        return 'ai'
+        return 'ml'
     except Exception:
-        logger.exception("AI plan failed, using rule-based fallback")
-        plan.days.all().delete()
-        save_rule_based(plan, get_recommendation(bmi_category, goal))
+        logger.exception("Recommender failed, using rule-based fallback")
+        with transaction.atomic():
+            plan.days.all().delete()
+            save_rule_based(plan, get_recommendation(bmi_category, goal, days_per_week))
         return 'rule'
-
 
 @login_required
 @require_POST
