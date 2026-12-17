@@ -5,5 +5,5 @@ import joblib
 data = joblib.load('models/calorie_model.joblib')
 
 # 2. Inspect the content
-print(type(data))  # Tells you what kind of object it is (e.g., a dictionary, a RandomForestClassifier, etc.)
+print(type(data))  # Tells  what kind of object it is (e.g., a dictionary, a RandomForestClassifier, etc.)
 print(data)        # Displays the contents or model parameters

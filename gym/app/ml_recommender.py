@@ -69,14 +69,17 @@ def _ml_root():
 
 
 @lru_cache(maxsize=1)
-def _recommender():
-    """Loads the recommender (CSV data + calorie model) once, on first use."""
+def _recommender(use_calorie_model=True):
     root = str(_ml_root())
+
     if root not in sys.path:
         sys.path.insert(0, root)
-    from workout_recommender_project.workout_recommender import WorkoutRecommender
-    return WorkoutRecommender.from_csv()
 
+    from workout_recommender_project.workout_recommender import WorkoutRecommender
+
+    return WorkoutRecommender.from_csv(
+        use_calorie_model=use_calorie_model
+    )
 
 def _day_choices():
     from .models import DAY_CHOICES
@@ -198,12 +201,12 @@ def convert_plan(raw, *, bmi, days_per_week, day_choices, experience=2):
 
 # ---------------------------------------------------------------- public API
 def generate_plan_data(*, age, height_cm, weight_kg, bmi, goal, experience, days_per_week,
-                       equipment, gender=None, seed=None):
+                       equipment, gender=None, seed=None, use_calorie_model=True):
     """
     goal: 'gain' | 'maintain' | 'lose'           experience: 'beginner' | 'intermediate' | 'advanced' (or 1-3)
     equipment: list of names exactly as in the exercise dataset (e.g. 'Body Only', 'Dumbbell')
     """
-    recommender = _recommender()          # also puts the ML folder on sys.path
+    recommender = _recommender(use_calorie_model=use_calorie_model)          # also puts the ML folder on sys.path
     from workout_recommender_project.workout_recommender import UserProfile
 
     # Safety rule applied BEFORE the model runs: never a fat-loss plan for an underweight member

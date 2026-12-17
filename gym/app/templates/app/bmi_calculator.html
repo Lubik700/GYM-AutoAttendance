@@ -207,7 +207,7 @@
 
         <!-- Visual BMI Reference Range Bar -->
         <div class="mt-6 pt-5 border-t border-white/[0.06] space-y-2">
-            <div class="flex items-center justify-between text-[11px] font-medium text-slate-400">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] sm:text-[11px] font-medium text-slate-400">
                 <span>Underweight (&lt;18.5)</span>
                 <span>Normal (18.5–24.9)</span>
                 <span>Overweight (25–29.9)</span>
@@ -224,55 +224,7 @@
     {% endif %}
 
     <!-- ========== TAILORED WORKOUT PLAN RECOMMENDATION ========== -->
-    {% if recommendation %}
-    <div class="relative overflow-hidden bg-slate-900/90 backdrop-blur-xl border border-emerald-500/40 rounded-2xl p-6 sm:p-7 shadow-xl shadow-emerald-950/20">
-        <!-- Top accent gradient -->
-        <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400"></div>
-
-        <div class="flex items-start gap-4">
-            <div class="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl flex-shrink-0">
-                🏋️‍♂️
-            </div>
-            <div class="space-y-1.5 flex-1">
-                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                    Recommended Routine
-                </div>
-                <h3 class="text-lg sm:text-xl font-bold text-white tracking-tight">
-                    {{ recommendation.plan_name }}
-                </h3>
-                <p class="text-slate-300 text-xs sm:text-sm leading-relaxed pt-0.5">
-                    {{ recommendation.description }}
-                </p>
-            </div>
-        </div>
-
-        <div class="mt-6 pt-5 border-t border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-3">
-            <!-- Apply form: values come from the saved record (hidden fields) -->
-            <form method="post" action="{% url 'apply_recommended_plan' %}" class="w-full sm:w-auto"
-                  onsubmit="var b = this.querySelector('button'); b.disabled = true; b.querySelector('span').textContent = 'Generating…';">
-                {% csrf_token %}
-                <input type="hidden" name="bmi" value="{{ latest_record.bmi|unlocalize }}">
-                <input type="hidden" name="age" value="{{ latest_record.age|unlocalize }}">
-                <input type="hidden" name="goal" value="{{ latest_record.goal }}">
-                <input type="hidden" name="experience" value="{{ latest_record.experience_level }}">
-                <input type="hidden" name="days_per_week" value="{{ latest_record.days_per_week|unlocalize }}">
-
-                <button type="submit"
-                        class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold text-slate-950 bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 shadow-lg shadow-emerald-950/40 active:scale-95 transition-all disabled:opacity-60">
-                    <svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
-                    </svg>
-                    <span>Apply This Plan to My Routine</span>
-                </button>
-            </form>
-
-            <a href="{% url 'workout_plan' %}"
-               class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/5 transition-all">
-                <span>View Existing Plan</span>
-            </a>
-        </div>
-    </div>
-    {% endif %}
+    
 
 </div>
 
@@ -318,18 +270,22 @@
     [h, w, g].forEach(function (el) { if (el) el.addEventListener('input', refresh); });
     refresh();
 
-    // Show progress while the AI plan is being generated
-    const form = document.querySelector('form[method="post"]');
-    if (form) {
-        form.addEventListener('submit', function () {
-            const btn = document.getElementById('bmi-submit');
-            const label = document.getElementById('bmi-submit-label');
-            if (btn && label) {
-                btn.disabled = true;
-                label.textContent = (box && box.checked) ? 'Generating your plan…' : 'Saving…';
-            }
-        });
-    }
+   // Show progress while the personalized workout plan is being generated
+const form = document.querySelector('form[method="post"]');
+
+if (form) {
+    form.addEventListener('submit', function () {
+        const btn = document.getElementById('bmi-submit');
+        const label = document.getElementById('bmi-submit-label');
+
+        if (btn && label) {
+            btn.disabled = true;
+            label.textContent = (box && box.checked)
+                ? 'Generating personalized workout plan…'
+                : 'Saving BMI record…';
+        }
+    });
+}
 })();
 </script>
 {% endblock %}

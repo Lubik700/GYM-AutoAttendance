@@ -2,7 +2,6 @@
 
 
 
-from .recommendation import get_recommendation, get_recommendation_by_type
 from django.shortcuts import render, redirect
 from django.contrib.auth import authenticate, login
 from django.contrib import messages
@@ -464,7 +463,6 @@ def settings_view(request):
 
 from .models import BMIRecord, WorkoutPlan, WorkoutDay, Exercise
 from .forms import BMIForm
-from .recommendation import get_recommendation
 
 def normalize_experience(value):
     """Handles 'beginner' style values and the dataset's 1/2/3 style."""
@@ -476,7 +474,7 @@ def normalize_experience(value):
 
 @login_required
 def bmi_calculator_view(request):
-    recommendation = None
+
     previous = BMIRecord.objects.filter(user=request.user).first()   # newest entry before this request
     latest_record = previous
 
@@ -490,7 +488,7 @@ def bmi_calculator_view(request):
 
             bmi = float(record.bmi)
             category = bmi_category_for(bmi)
-            recommendation = get_recommendation(category, record.goal)   # preview card
+         # preview card
 
             if request.POST.get('update_plan'):
                 plan, _ = WorkoutPlan.objects.get_or_create(user=request.user)
@@ -502,7 +500,10 @@ def bmi_calculator_view(request):
                 equipment=[e for e in record.equipment.split(',') if e],
                 gender=getattr(getattr(request.user, 'profile', None), 'gender', None),
                 )
-                label = "Personalized plan" if source == 'ml' else "Updated plan"
+                if source == 'hybrid':
+                    label = "Personalized workout plan"
+                else:
+                    label = "Workout plan generated using fallback mode"
                 messages.success(request, f"{label} generated from your new BMI ({bmi:.1f}).")
             elif previous and (
                 bmi_category_for(float(previous.bmi)) != category or previous.goal != record.goal
@@ -530,7 +531,6 @@ def bmi_calculator_view(request):
     return render(request, 'app/bmi_calculator.html', {
         'form': form,
         'latest_record': latest_record,
-        'recommendation': recommendation,
         'history': BMIRecord.objects.filter(user=request.user)[1:6],
         'has_plan': WorkoutDay.objects.filter(plan__user=request.user).exists(),
         'last_category': bmi_category_for(float(previous.bmi)) if previous else '',
@@ -898,7 +898,6 @@ from django.shortcuts import redirect
 from django.views.decorators.http import require_POST
 
 from .models import WorkoutPlan, WorkoutDay, Exercise
-from .recommendation import get_recommendation
 
 
 logger = logging.getLogger(__name__)
@@ -933,23 +932,73 @@ def save_rule_based(plan, rec):
 from .ml_recommender import generate_plan_data
 from .plan_storage import save_plan_data
 
-def create_plan_for_member(plan, *, bmi, bmi_category, goal, age, experience, days_per_week,
-                           height_cm, weight_kg, equipment, gender=None):
-    """Trained recommender first, rule-based fallback. Returns 'ml' or 'rule'."""
+def create_plan_for_member(
+    plan,
+    *,
+    bmi,
+    bmi_category,
+    goal,
+    age,
+    experience,
+    days_per_week,
+    height_cm,
+    weight_kg,
+    equipment,
+    gender=None
+):
+    """
+    Primary: rule-based structure + dataset exercise selection
+              + Random Forest calorie estimation.
+
+    Fallback: rule-based structure + dataset exercise selection
+              without calorie estimation.
+    """
+
+    common_params = {
+        'age': age,
+        'height_cm': height_cm,
+        'weight_kg': weight_kg,
+        'bmi': bmi,
+        'goal': goal,
+        'experience': experience,
+        'days_per_week': days_per_week,
+        'equipment': equipment,
+        'gender': gender,
+    }
+
+    # Primary recommendation with calorie estimation
     try:
         data = generate_plan_data(
-            age=age, height_cm=height_cm, weight_kg=weight_kg, bmi=bmi, goal=goal,
-            experience=experience, days_per_week=days_per_week,
-            equipment=equipment, gender=gender,
+            **common_params,
+            use_calorie_model=True
         )
+
         save_plan_data(plan, data)
-        return 'ml'
+
+        return 'hybrid'
+
     except Exception:
-        logger.exception("Recommender failed, using rule-based fallback")
-        with transaction.atomic():
-            plan.days.all().delete()
-            save_rule_based(plan, get_recommendation(bmi_category, goal, days_per_week))
-        return 'rule'
+        logger.exception(
+            "Hybrid recommender failed. Retrying without calorie estimation."
+        )
+
+    # Fallback: same structure and exercise selection,
+    # but without the calorie estimator.
+    try:
+        data = generate_plan_data(
+            **common_params,
+            use_calorie_model=False
+        )
+
+        save_plan_data(plan, data)
+
+        return 'rule_fallback'
+
+    except Exception:
+        logger.exception(
+            "Rule-based fallback also failed."
+        )
+        raise
 
 @login_required
 @require_POST
